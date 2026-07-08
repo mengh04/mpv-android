@@ -2109,6 +2109,14 @@ class MPVActivity : AppCompatActivity(), MPVLib.EventObserver, TouchGesturesObse
                 fadeGestureText()
             }
             PropertyChange.PlayPause -> player.cyclePause()
+            PropertyChange.Hold -> {
+                val keycode = 0x10002 + diff.toInt()
+                MPVLib.command(arrayOf("keypress", "0x%x".format(keycode)))
+                MPVLib.setPropertyDouble("speed", 2.0)
+            }
+            PropertyChange.HoldRelease -> {
+                MPVLib.setPropertyDouble("speed", 1.0)
+            }
             PropertyChange.Custom -> {
                 val keycode = 0x10002 + diff.toInt()
                 MPVLib.command(arrayOf("keypress", "0x%x".format(keycode)))

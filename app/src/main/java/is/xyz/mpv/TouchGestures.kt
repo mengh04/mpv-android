@@ -19,6 +19,10 @@ enum class PropertyChange {
     SeekFixed,
     PlayPause,
     Custom,
+
+    /* Long press gestures */
+    Hold,
+    HoldRelease,
 }
 
 internal interface TouchGesturesObserver {
@@ -43,6 +47,8 @@ internal class TouchGestures(private val observer: TouchGesturesObserver) {
     private var lastTapTime = 0L
     // when the current gesture began
     private var lastDownTime = 0L
+    // whether a long press has already been triggered for this gesture
+    private var holdTriggered = false
 
     // where user initially placed their finger (ACTION_DOWN)
     private var initialPos = PointF()
@@ -87,6 +93,9 @@ internal class TouchGestures(private val observer: TouchGesturesObserver) {
         // maximum duration between taps (ms) for a double tap to count
         private const val TAP_DURATION = 300L
 
+        // minimum duration (ms) for a long press to trigger
+        private const val HOLD_DURATION = 500L
+
         // full sweep from left side to right side is 2:30
         private const val CONTROL_SEEK_MAX = 150f
 
@@ -115,6 +124,18 @@ internal class TouchGestures(private val observer: TouchGesturesObserver) {
             return false
 
         val now = SystemClock.uptimeMillis()
+        if (now - lastDownTime >= HOLD_DURATION && !holdTriggered) {
+            // [ Left 28% ] [    Center    ] [ Right 28% ]
+            val zone = when {
+                p.x <= width * 0.28f -> -1
+                p.x >= width * 0.72f -> 1
+                else -> 0
+            }
+            holdTriggered = true
+            lastTapTime = 0
+            sendPropertyChange(PropertyChange.Hold, zone.toFloat())
+            return true
+        }
         if (now - lastDownTime >= TAP_DURATION) {
             lastTapTime = 0 // finger was held too long, reset
             return false
@@ -212,6 +233,10 @@ internal class TouchGestures(private val observer: TouchGesturesObserver) {
         val point = PointF(e.x, e.y)
         when (e.action) {
             MotionEvent.ACTION_UP -> {
+                if (holdTriggered) {
+                    sendPropertyChange(PropertyChange.HoldRelease, 0f)
+                    holdTriggered = false
+                }
                 gestureHandled = processMovement(point) or processTap(point)
                 if (state != State.Down)
                     sendPropertyChange(PropertyChange.Finalize, 0f)
